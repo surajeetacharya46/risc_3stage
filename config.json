@@ -1,0 +1,19 @@
+{
+  "DESIGN_NAME": "RISCVCORE",
+  "VERILOG_FILES": [
+    "dir::rtl/RISCVCORE.v",
+    "dir::rtl/datapath.v",
+    "dir::rtl/controller.v",
+    "dir::rtl/cu.v",
+    "dir::rtl/alu.v",
+    "dir::rtl/alu_con.v",
+    "dir::rtl/signext.v",
+    "dir::rtl/register.v",
+    "dir::rtl/hazard.v",
+    "dir::rtl/pc.v",
+    "dir::rtl/pc_adder.v"
+  ],
+  "CLOCK_PORT": "clk",
+  "CLOCK_PERIOD": 20.0,
+  "FP_CORE_UTIL": 40
+}
