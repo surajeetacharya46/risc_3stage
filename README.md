@@ -1,245 +1,97 @@
-# RV32I Single-Cycle RISC-V Processor
+# 3-Stage Pipelined RISC-V (RV32I) Core
 
-A **32-bit RISC-V RV32I single-cycle processor** designed in Verilog, simulated using Icarus Verilog, synthesized using Yosys/Vivado, and implemented on the **Digilent Nexys 4 DDR FPGA**.
+A Verilog implementation of a 3-stage pipelined 32-bit RISC-V (RV32I) processor. This project started as an evolution of my single-cycle RV32I core to explore pipelining, hazard handling, automated golden-model verification, and RTL-to-GDSII physical design using the SkyWater 130nm PDK.
 
-## Architecture
+## Architecture Overview
 
-| Component           | Function                          |
-| ------------------- | --------------------------------- |
-| Program Counter     | Instruction address generation    |
-| Instruction Memory  | Instruction fetch                 |
-| Control Unit        | Control signal generation         |
-| Register File       | 32 × 32-bit registers             |
-| Immediate Generator | Immediate generation              |
-| ALU Control         | ALU operation selection           |
-| ALU                 | Arithmetic and logic operations   |
-| Data Memory         | Load/store operations             |
-| PC Logic            | PC+4, branch and jump calculation |
+Execution is divided into three pipeline stages separated by `ifex` and `exmem` pipeline registers:
 
-### Datapath
+1. **Fetch (IF):** Reads instructions from instruction memory and updates the Program Counter (PC) for sequential flow, branches, and jumps.
+2. **Decode (ID):** Decodes opcodes, reads the register file, generates sign-extended immediates, and produces control signals (`cu` and `alu_con`).
+3. **Execute / Memory / Writeback (EX/MEM/WB):** Executes ALU operations, resolves branch targets, performs data memory loads/stores, and writes results back to the register file.
 
-```text
-                 ┌──────────────┐
-                 │     PC       │
-                 └──────┬───────┘
-                        ↓
-              ┌──────────────────┐
-              │ Instruction Mem  │
-              └────────┬─────────┘
-                       ↓
-              ┌──────────────────┐
-              │ Instruction     │
-              │ Decode / CU     │
-              └───────┬──────────┘
-                      │
-              ┌───────┴────────┐
-              ↓                ↓
-       ┌─────────────┐   ┌─────────────┐
-       │ Register    │   │ Immediate   │
-       │ File        │   │ Generator   │
-       └──────┬──────┘   └──────┬──────┘
-              └────────┬─────────┘
-                       ↓
-                  ┌─────────┐
-                  │   ALU   │
-                  └────┬────┘
-                       ↓
-              ┌────────┴────────┐
-              ↓                 ↓
-       ┌─────────────┐   ┌─────────────┐
-       │ Data Memory │   │ Write Back  │
-       └─────────────┘   └──────┬──────┘
-                                ↓
-                         Register File
-```
+A dedicated hazard unit handles data dependencies and control hazards across the pipeline.
 
-## Supported Instructions
+## Supported Instructions (RV32I)
 
-| Type            | Instructions                                     |
-| --------------- | ------------------------------------------------ |
-| R-Type          | ADD, SUB, AND, OR, XOR, SLT, SLTU, SLL, SRL, SRA |
-| I-Type          | Immediate ALU operations                         |
-| Load            | LW                                               |
-| Store           | SW                                               |
-| Branch          | Branch operations                                |
-| Jump            | JAL, JALR                                        |
-| Upper Immediate | LUI, AUIPC                                       |
+The core implements the base 32-bit integer instruction set (`FENCE`, `ECALL`, and `EBREAK` are currently decoded as no-ops).
 
-## Main Control Signals
+| Category | Opcode | Supported Instructions |
+| :--- | :--- | :--- |
+| **R-Type (ALU)** | `0110011` | `ADD`, `SUB`, `SLL`, `SLT`, `SLTU`, `XOR`, `SRL`, `SRA`, `OR`, `AND` |
+| **I-Type (ALU)** | `0010011` | `ADDI`, `SLLI`, `SLTI`, `SLTIU`, `XORI`, `SRLI`, `SRAI`, `ORI`, `ANDI` |
+| **Load** | `0000011` | `LW` *(byte/halfword variants depend on data-memory masking)* |
+| **Store** | `0100011` | `SW` *(byte/halfword variants depend on data-memory masking)* |
+| **Branch** | `1100011` | `BEQ`, `BNE`, `BLT`, `BGE`, `BLTU`, `BGEU` |
+| **Jump** | `1101111`, `1100111` | `JAL`, `JALR` |
+| **Upper Immediate** | `0110111`, `0010111` | `LUI`, `AUIPC` |
 
-| Signal       | Function                        |
-| ------------ | ------------------------------- |
-| `reg_write`  | Register write enable           |
-| `mem_read`   | Memory read enable              |
-| `mem_write`  | Memory write enable             |
-| `mem_to_reg` | Memory/ALU write-back selection |
-| `alu_src1`   | PC / rs1 selection              |
-| `alu_src2`   | Immediate / rs2 selection       |
-| `is_branch`  | Branch control                  |
-| `jump`       | Jump control                    |
-| `jalr`       | JALR control                    |
-| `lui`        | LUI control                     |
-| `auipc`      | AUIPC control                   |
-
-## ALU Operations
-
-| Operation | Control |
-| --------- | ------- |
-| ADD       | `0000`  |
-| SUB       | `0001`  |
-| AND       | `0010`  |
-| OR        | `0011`  |
-| XOR       | `0100`  |
-| SLT       | `0101`  |
-| SLTU      | `0110`  |
-| SLL       | `0111`  |
-| SRL       | `1000`  |
-| SRA       | `1001`  |
-
-# Verification
-
-| Stage             | Tool           |
-| ----------------- | -------------- |
-| RTL Design        | Verilog        |
-| RTL Simulation    | Icarus Verilog |
-| Waveform Analysis | GTKWave        |
-| RTL Synthesis     | Yosys          |
-| FPGA Synthesis    | Xilinx Vivado  |
-| Hardware Debug    | Vivado ILA     |
-| FPGA              | Nexys 4 DDR    |
-
-### Simulation Flow
+## Repository Structure
 
 ```text
-Verilog RTL
-     ↓
-Testbench
-     ↓
-Icarus Verilog
-     ↓
-VCD
-     ↓
-GTKWave
+.
+├── rtl/          # Verilog RTL modules (core, datapath, controller, ALU, etc.)
+├── tb/           # Self-checking testbench (tb_3s_RV32)
+├── sw/           # RISC-V assembly test programs (program.s) and hex memory (program.mem)
+├── scripts/      # Regression runner (run.sh) and Python golden model (gen_and_golden.py)
+├── docs/         # Architecture diagrams and waveforms
+└── config.json   # OpenLane / LibreLane configuration for Sky130 synthesis
 ```
 
-### Simulation Waveform
+## Verification & Simulation
 
+Verification is automated using a Python golden reference model (`scripts/gen_and_golden.py`). During simulation, `tb_3s_RV32` checks every register write (`REG`) and memory store (`MEM`) live against `golden_trace.txt` and immediately flags any mismatch or `X` propagation on the PC.
 
-![RV32I Simulation Waveform](docs/rv32i_simulation_out.png)
+### Running the Regression
 
+Requires `iverilog`, `vvp`, and `python3` (tested on Ubuntu/WSL):
 
-# FPGA Implementation
+```bash
+chmod +x scripts/run.sh
+./scripts/run.sh
+```
 
-**FPGA:** Digilent Nexys 4 DDR
-**Tool:** Xilinx Vivado
+`scripts/run.sh` compiles the RTL once and runs a 20-iteration regression loop, regenerating the test program and golden trace on each run.
 
----
-
-# Timing Analysis
-
-| Parameter                  | Result    |
-| -------------------------- | -----:    |
-| Worst Negative Slack (WNS) |  5.175 ns |
-| Total Negative Slack (TNS) |  0.00  ns |
-| Worst Hold Slack (WHS)     |  0.55  ns |
-| Total Hold Slack (THS)     |  0.00  ns |
-| Clock Period               |  10    ns |
-
-
-# FPGA Hardware Debugging
-
-Internal processor signals were monitored using **Vivado Integrated Logic Analyzer (ILA)**.
-
-| ILA Signal           | Description              |
-| -------------------- | ------------------------ |
-| `debug_pc`           | Current PC               |
-| `debug_instruction`  | Current instruction      |
-| `debug_aluresult`    | ALU result               |
-| `debug_readdata1`    | rs1 data                 |
-| `debug_readdata2`    | rs2 data                 |
-| `debug_pcnext`       | Next PC                  |
-| `debug_write_data`   | Register write-back data |
-| `debug_rd`           | Destination register     |
-| `debug_reg_write`    | Register write enable    |
-| `debug_mem_write`    | Memory write enable      |
-| `debug_mem_read`     | Memory read enable       |
-| `debug_branch_taken` | Branch decision          |
-
-## ILA Waveform
-
-![ILA Waveform](docs/ila_waveform.png)
-
-The ILA was used to observe **instruction execution, PC progression, ALU activity, register data, memory control, and branch decisions** on the FPGA.
-
----
-
-# Hardware Verification
-
-| Test                | Result |
-| ------------------- | ------ |
-| Clock / Reset       | ✅      |
-| Instruction Fetch   | ✅      |
-| Register Operations | ✅      |
-| ALU Operations      | ✅      |
-| Load / Store        | ✅      |
-| Branch              | ✅      |
-| Jump                | ✅      |
-| FPGA Debug          | ✅      |
-
-
----
-
-# Repository Structure
+### Sample Run Output
 
 ```text
-riscv32/
-│
-├── rtl/
-│   ├── RV32I.v
-│   ├── alu.v
-│   ├── alu_con.v
-│   ├── cu.v
-│   ├── dm.v
-│   ├── imm_mem.v
-│   ├── pc.v
-│   ├── pc_adder.v
-│   ├── register.v
-│   └── signext.v
-│
-├── tb/
-│   ├── tb_alu.v
-│   ├── tb_alu_con.v
-│   ├── tb_cu.v
-│   ├── tb_dm.v
-│   ├── tb_imm.v
-│   ├── tb_pc.v
-│   ├── tb_pc_adder.v
-│   ├── tb_reg.v
-│   └── tb_rv32i.v
-│
-├── docs/
-│   ├── ila_waveform.png
-│   ├── rv32i_simulation_out.png
-│   └── rv32i.drawio.png
-│
-├── program.mem
-├── README.md
-└── .gitignore
+VCD info: dumpfile rv32.vcd opened for output.
+[PASS] Cyc    1 | #1  | REG x1  = 00000006
+[PASS] Cyc    2 | #2  | REG x2  = 00000007
+[PASS] Cyc    3 | #3  | REG x3  = 0000000c
+[PASS] Cyc    4 | #4  | REG x4  = 0000000a
+[PASS] Cyc    5 | #5  | REG x5  = 00000002
+[PASS] Cyc    6 | #6  | REG x6  = fffffff1
+[PASS] Cyc    7 | #7  | REG x7  = ffffffef
+[PASS] Cyc    8 | #8  | REG x8  = 0000000a
+[PASS] Cyc    9 | #9  | REG x9  = fffffff5
+[PASS] Cyc   10 | #10 | REG x10 = 00000001
+[PASS] Cyc   11 | #11 | REG x11 = ffffffec
+[PASS] Cyc   12 | #12 | REG x12 = 0000000a
+[PASS] Cyc   13 | #13 | REG x13 = 0000000f
+[PASS] Cyc   14 | #14 | REG x14 = fffffff6
+[PASS] Cyc   15 | #15 | REG x15 = 00000011
+[PASS] Cyc   16 | #16 | REG x11 = 003f4000
+[PASS] Cyc   17 | #17 | REG x5  = 00000058
+[PASS] Cyc   18 | #18 | MEM 00000094 = 0000000f
+[PASS] Cyc   19 | #19 | REG x4  = ffffffc9
+[PASS] Cyc   20 | #20 | REG x6  = ffffffdf
+[PASS] Cyc   21 | #21 | REG x10 = 00000059
+[PASS] Cyc   22 | #22 | REG x15 = 00000051
+[PASS] Cyc   23 | #23 | REG x12 = 00000062
+[PASS] Cyc   24 | #24 | REG x14 = 00000001
+[PASS] Cyc   25 | #25 | REG x12 = 00314060
 ```
-# Tools
 
-| Category        | Tool           |
-| --------------- | -------------- |
-| HDL             | Verilog        |
-| Simulation      | Icarus Verilog |
-| Waveform        | GTKWave        |
-| Synthesis       | Yosys          |
-| FPGA Design     | Xilinx Vivado  |
-| Debug           | Vivado ILA     |
-| Hardware        | Nexys 4 DDR    |
-| Version Control | Git / GitHub   |
+## What I Learned Building This
 
+* **Pipelining is mostly control alignment:** Adding pipeline registers is straightforward; the real challenge is keeping control signals (`alu_control`, memory enables, and register write enables) aligned with their instructions across cycles.
+* **Separating `wb_data` and `write_data`:** Keeping internal register-file writeback data distinct from store data going to memory prevented subtle datapath bugs during back-to-back load/store instructions.
+* **Debugging `X` propagation:** Tracking down `X` states on `pc_next` and `ifex_pc` reinforced the importance of clean reset states, avoiding undriven signals (which Yosys flags immediately), and verifying J-type immediate decoding.
+* **Self-checking testbenches scale better than waveforms:** Live cycle-by-cycle comparison against a Python golden model caught edge cases far faster than manually inspecting GTKWave.
+* **3-stage timing trade-offs:** Combining Execute, Memory, and Writeback simplifies control logic, but creates a long combinational critical path in slow-corner STA—showing firsthand why splitting into 5 stages is necessary to hit higher clock frequencies.
 
 ## License
 
-This project is licensed under the **MIT License**. See the [LICENSE](LICENSE) file for details.
+This project is licensed under the MIT License — see the [LICENSE](LICENSE) file for details.
