@@ -12,3 +12,11 @@
 *.vcd
 *.vvp
 *_sim
+
+# Simulation & build artifacts
+*.vcd
+*.bin
+*.elf
+*_trace.txt
+sim_out
+runs/
