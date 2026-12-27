@@ -1,0 +1,14 @@
+
+# Simulation files
+*.vcd
+*.vvp
+*_sim
+
+# Icarus Verilog compiled files
+*.out
+
+# GTKWave files
+*.gtkw
+*.vcd
+*.vvp
+*_sim
