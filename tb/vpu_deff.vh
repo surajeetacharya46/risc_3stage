@@ -1,0 +1,22 @@
+`define ADD    6'b000000
+`define SUB    6'b000001
+`define AND_OP 6'b000010
+`define OR_OP  6'b000011
+`define SLT    6'b000100
+`define MUL    6'b000101
+`define HLT    6'b111111
+`define LW     6'b001000
+`define SW     6'b001001
+`define ADDI   6'b001010
+`define SUBI   6'b001011
+`define SLTI   6'b001100
+`define BNEQZ  6'b001101
+`define BEQZ   6'b001110
+
+`define ALU_ADD 3'b000
+`define ALU_SUB 3'b001
+`define ALU_AND 3'b010
+`define ALU_OR  3'b011
+`define ALU_SLT 3'b100
+`define ALU_MUL 3'b101
+`define ALU_X   3'b111
